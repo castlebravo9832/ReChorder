@@ -6,7 +6,14 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from rechorder.core.models import Presentation, Song, digest
-from rechorder.storage.models import ImportRow, PresentationRow, RevisionRow, SongRow, now
+from rechorder.storage.models import (
+    ImportRow,
+    PresentationRow,
+    RevisionRow,
+    SongRow,
+    SourceRow,
+    now,
+)
 
 
 class ConflictError(ValueError):
@@ -89,7 +96,12 @@ class Repository:
             ]
 
     def save_song(
-        self, incoming: Song, *, expected_revision: str | None = None, source: str | None = None
+        self,
+        incoming: Song,
+        *,
+        expected_revision: str | None = None,
+        source: str | None = None,
+        upload: SourceRow | None = None,
     ) -> tuple[Song, bool]:
         song = incoming.model_copy(deep=True)
         content_hash = digest(song.canonical_content())
@@ -162,6 +174,11 @@ class Repository:
                 )
                 session.add(row)
                 session.flush()
+            if source is not None and song.source_blob_hash:
+                if session.get(SourceRow, song.source_blob_hash) is None:
+                    if upload is None or upload.hash != song.source_blob_hash:
+                        raise ValueError("Original upload not found. Preview the file again")
+                    session.add(upload)
             song.id = UUID(row.id)
             song.revision_id = uuid4()
             song.revision_number = latest.number + 1 if latest else 1

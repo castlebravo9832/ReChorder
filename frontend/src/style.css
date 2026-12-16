@@ -688,6 +688,29 @@ nav button span {
   border-bottom: 1px solid var(--line);
   padding: 12px 16px;
 }
+.song-sections,
+.export-panel {
+  --inset: 16px;
+  padding-top: 0;
+}
+.song-sections > .section-heading,
+.export-panel > .panel-head {
+  margin-inline: calc(-1 * var(--inset));
+  padding: 12px var(--inset);
+}
+.import-source > .panel-head,
+.song-sections > .section-heading,
+.export-panel > .panel-head {
+  background: var(--blue);
+  color: white;
+}
+.export-panel > .panel-head > span {
+  color: inherit;
+}
+.import-source > .panel-head button,
+.song-sections > .section-heading button {
+  color: var(--dark-blue);
+}
 .import-source:has([hidden]) .panel-head {
   border-bottom: 0;
 }
@@ -1404,6 +1427,11 @@ button.section-chip:hover:not(:disabled),
   .review-body,
   .stage {
     padding: 12px;
+  }
+  .song-sections,
+  .export-panel {
+    --inset: 12px;
+    padding-top: 0;
   }
   .review,
   .import-source {

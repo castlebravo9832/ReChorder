@@ -67,4 +67,4 @@ slides, seven named groups in the selected arrangement and an editable 72 pt
 Arial lyric box with automatic scaling off. The 960 × 540 canvas should show
 a box at (76.8, 43.2) sized 806.4 × 453.6. Check the clear version over a
 background and the solid version with visible section labels. Save, reopen and
-repeat on the other build. No actual ProPresenter import has been verified.
+repeat on the other build. The pilot import succeeded. These version-specific layout checks remain open.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, post } from "../api";
 import { Icon, FileIcon, fileType } from "./Icons";
 import { type Run } from "./shared";
@@ -54,6 +54,23 @@ export default function ImportView({
     ? fileType(preview.song.processing?.document.filename || "pasted.txt")
     : "";
   useEffect(() => setImportType(type), [type, setImportType]);
+  const pending = useRef(new Set<string>());
+  function discard(id: string) {
+    void api("/import/preview/" + id, {
+      method: "DELETE",
+      keepalive: true,
+    }).catch(() => {
+      // The server also bounds unsaved uploads and drops them on exit.
+    });
+  }
+  useEffect(() => {
+    const active = new Set(
+      previews.filter((p) => p.song.source_blob_hash).map((p) => p.song.id),
+    );
+    for (const id of pending.current) if (!active.has(id)) discard(id);
+    pending.current = active;
+  }, [previews]);
+  useEffect(() => () => pending.current.forEach(discard), []);
   function clear() {
     setPreviews([]);
     setSelected(0);

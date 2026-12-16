@@ -404,7 +404,8 @@ def analyze(
                 confidence=confidence,
                 reasons=reasons,
                 accepted=bool(override and override.accepted),
-                needs_review=confidence < 0.8,
+                # Explicit damage flags still apply to high-confidence rows.
+                needs_review=confidence <= 0.70,
             )
             report.lines.append(row)
             row.suggestion = mojibake_suggestion(working)

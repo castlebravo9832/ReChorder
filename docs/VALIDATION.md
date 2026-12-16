@@ -69,8 +69,8 @@ fixtures contain original test lyrics; research inputs and downloaded weights
 remain outside the application.
 
 PyMuPDF SWIG and Starlette TestClient deprecation warnings remain upstream warnings.
-No real ProPresenter installation import, native `.pro` round trip, SongSelect
-retrieval or library mutation was performed.
+This automated run excluded ProPresenter, SongSelect retrieval and library mutation.
+A pilot tester later confirmed a successful manual `.pro` import into ProPresenter.
 
 ## November 22 PDF backend research pass
 

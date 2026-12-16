@@ -165,6 +165,11 @@ def create_app(
             process_new=process_new,
         )
 
+    @app.delete("/api/import/preview/{preview_id}", status_code=204)
+    def discard_preview(preview_id: UUID):
+        service.discard_preview(str(preview_id))
+        return Response(status_code=204)
+
     @app.post("/api/import/text")
     def text_preview(body: TextRequest):
         return service.preview_text(body.text, body.title, process_new=body.process_new)

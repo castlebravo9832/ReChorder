@@ -51,6 +51,7 @@ class Application:
         self.engine, self.sessions = create_database(self.root)
         self.repository = Repository(self.sessions)
         self.lock = threading.RLock()
+        self._uploads: dict[str, SourceRow] = {}
         self.exporters = {
             "txt": TxtExporter(),
             "pptx": PptxExporter(),
@@ -153,16 +154,22 @@ class Application:
             song.title = Path(extraction.filename).stem
         song.provenance = extraction.provenance
         song.source_blob_hash = extraction.source_hash
-        # Preserve the original document even when preview text omits page furniture.
-        with self.lock, self.sessions.begin() as session:
-            if session.get(SourceRow, extraction.source_hash) is None:
-                session.add(
-                    SourceRow(hash=extraction.source_hash, filename=extraction.filename, data=data)
-                )
+        # Keep unsaved files out of the library and its backups.
+        with self.lock:
+            limit = 128 * 1024**2
+            while sum(len(item.data) for item in self._uploads.values()) + len(data) > limit:
+                self._uploads.pop(next(iter(self._uploads)))
+            self._uploads[str(song.id)] = SourceRow(
+                hash=extraction.source_hash, filename=extraction.filename, data=data
+            )
         return {
             "song": song.model_dump(mode="json"),
             "extraction": extraction.model_dump(mode="json"),
         }
+
+    def discard_preview(self, preview_id: str) -> None:
+        with self.lock:
+            self._uploads.pop(preview_id, None)
 
     def review_candidate(
         self, current: Song, options: ProcessingOptions, overrides: dict[str, BlockOverride]
@@ -362,10 +369,10 @@ class Application:
         expected_revision: str | None = None,
     ) -> dict:
         with self.lock:
-            if song.source_blob_hash:
-                with self.sessions() as session:
-                    if session.get(SourceRow, song.source_blob_hash) is None:
-                        raise ValueError("Original upload not found. Preview the file again")
+            preview_id = str(song.id)
+            upload = self._uploads.get(preview_id)
+            if upload and upload.hash != song.source_blob_hash:
+                raise ValueError("Original source material is immutable")
             source = song.provenance[0].source if song.provenance else "manual"
             if replace_song_id is not None:
                 if not expected_revision:
@@ -373,8 +380,9 @@ class Application:
                 existing = self.repository.get_song(replace_song_id)
                 song = song.model_copy(update={"id": existing.id})
             saved, duplicate = self.repository.save_song(
-                song, source=source, expected_revision=expected_revision
+                song, source=source, expected_revision=expected_revision, upload=upload
             )
+            self.discard_preview(preview_id)
         return {"song": saved.model_dump(mode="json"), "duplicate": duplicate}
 
     def preview_arrangement(self, song_id: str, incoming: Song, expected_revision: str) -> dict:

@@ -87,11 +87,13 @@ and import the download under **Slides**. Each page contains one slide.
 - Local web UI and CLI sharing the same import, editing and export services.
 - Local SongSelect file import. The separate developer API retains the manual source-link helpers.
 
+File previews stay in memory until saved or discarded. The app keeps up to 128 MiB of pending uploads, evicting the oldest first. If a preview expires, import the file again. Saving stores the original in the local library with its song revision. Older databases may still contain unsaved previews from earlier builds.
+
 ## Compatibility and boundaries
 
 The upgraded [document-processing pipeline](docs/TEXT_PROCESSING.md) retains PDF geometry, separates metadata/chords/lyrics, normalizes spacing, and exposes uncertain repairs in **Extraction decisions**. Existing songs can use **Reprocess original for review** without overwriting their revisions. The generator has independent **Include non-lyrical sections** and **Include chords** checkboxes.
 
-The MVP produces files for manual import. Direct export to ProPresenter is planned for v1. [Compatibility and validation](docs/COMPATIBILITY.md)
+A pilot tester successfully imported a ReChorder `.pro` export into ProPresenter. The exact version is unconfirmed. Test the file on your presentation computer before a service. Direct transfer into a ProPresenter library is planned for v1. [Compatibility and validation](docs/COMPATIBILITY.md)
 
 ## CLI
 
