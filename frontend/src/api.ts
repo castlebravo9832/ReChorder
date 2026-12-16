@@ -25,7 +25,11 @@ export async function api<T>(
     throw new ApiError(
       typeof body.detail === "string"
         ? body.detail
-        : JSON.stringify(body.detail),
+        : Array.isArray(body.detail)
+          ? body.detail
+              .map((issue: { msg?: string }) => issue.msg || "Invalid value")
+              .join(" · ")
+          : "Check the form and try again.",
       response.status,
     );
   }

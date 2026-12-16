@@ -10,7 +10,15 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from rechorder.config import Settings, database_file, load_settings, save_settings, stored_settings
+from rechorder.config import (
+    LibraryLayout,
+    Settings,
+    database_file,
+    load_settings,
+    save_settings,
+    stored_settings,
+    write_settings,
+)
 from rechorder.core.chart_navigation import review_navigation
 from rechorder.core.chordpro import parse_chordpro
 from rechorder.core.documents import BlockOverride, ProcessingOptions, SourceDocument
@@ -562,6 +570,18 @@ class Application:
                 "Original imported files are stored in source_blobs. Restore only while ReChorder is stopped; update export paths if moving the data directory.",
             )
         return buffer.getvalue()
+
+    def library_layout(self) -> LibraryLayout:
+        return stored_settings(self.root).library_layout
+
+    def save_library_layout(self, layout: LibraryLayout) -> LibraryLayout:
+        with self.lock:
+            stored = stored_settings(self.root)
+            if stored.library_layout.version != layout.version:
+                raise ConflictError("Library folders changed in another window. Please try again.")
+            stored.library_layout = layout.model_copy(update={"version": layout.version + 1})
+            write_settings(self.root, stored)
+            return stored.library_layout
 
     def settings(self) -> Settings:
         return load_settings(self.root)

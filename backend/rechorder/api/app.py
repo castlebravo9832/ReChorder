@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from rechorder.config import Settings, data_directory
+from rechorder.config import LibraryLayout, Settings, data_directory
 from rechorder.core.documents import BlockOverride, ProcessingOptions
 from rechorder.core.extraction import LocalLyricModel
 from rechorder.core.models import GenerationConfig, Model, Song
@@ -285,6 +285,14 @@ def create_app(
     @app.get("/api/presentation-fonts")
     def presentation_fonts():
         return {name: installed_font(name) is not None for name in FONT_FILES}
+
+    @app.get("/api/library-layout")
+    def library_layout():
+        return service.library_layout()
+
+    @app.put("/api/library-layout")
+    def save_library_layout(body: LibraryLayout):
+        return service.save_library_layout(body)
 
     @app.get("/api/settings")
     def settings():

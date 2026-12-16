@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, post } from "../api";
-import { Field, type Run } from "./shared";
+import { Icon, FileIcon, fileType } from "./Icons";
+import { type Run } from "./shared";
 import type { Preview, Song } from "../types";
 import SongEditor from "./SongEditor";
 import ExistingConversion, {
@@ -15,11 +16,19 @@ type ReviewedImport = Preview & {
 };
 export default function ImportView({
   run,
+  allowReplace,
+  hideTip,
+  setHideTip,
+  setImportType,
   onSaved,
   onReuse,
   onArrange,
 }: {
   run: Run;
+  allowReplace: () => boolean;
+  hideTip: boolean;
+  setHideTip: (hide: boolean) => void;
+  setImportType: (type: string) => void;
   onSaved: (song: Song) => Promise<void>;
   onReuse: (songId: string, presentationId?: string) => Promise<void>;
   onArrange: (
@@ -36,20 +45,32 @@ export default function ImportView({
   const [previews, setPreviews] = useState<ReviewedImport[]>([]);
   const [selected, setSelected] = useState(0);
   const [text, setText] = useState("");
-  const [mapping, setMapping] = useState({
-    title: "title",
-    section: "section",
-    lyrics: "lyrics",
-  });
-  const [number, setNumber] = useState("");
-  const [query, setQuery] = useState("");
-  const [provider, setProvider] = useState("hymnary");
-  const [discovery, setDiscovery] = useState<{
-    url: string;
-    reason?: string;
-    message?: string;
-  } | null>(null);
+
+  const [expanded, setExpanded] = useState(true);
+  const [tip, setTip] = useState(false);
+  const [over, setOver] = useState(false);
   const preview = previews[selected];
+  const type = preview
+    ? fileType(preview.song.processing?.document.filename || "pasted.txt")
+    : "";
+  useEffect(() => setImportType(type), [type, setImportType]);
+  function clear() {
+    setPreviews([]);
+    setSelected(0);
+    setText("");
+    setTip(false);
+    setExpanded(true);
+    setReused([]);
+  }
+  function reviewed() {
+    const remaining = previews.filter((_, i) => i !== selected);
+    if (!remaining.length) clear();
+    else {
+      setPreviews(remaining);
+      setSelected(0);
+      setTip(false);
+    }
+  }
   async function importOne(
     request: ImportRequest,
   ): Promise<
@@ -65,7 +86,6 @@ export default function ImportView({
       setMatchDialog(null);
       if (choice.action === "cancel") return null;
       if (choice.action === "reuse") {
-        setReused((items) => [...items, choice.match]);
         return { reuse: choice };
       }
       if (choice.action === "arrange" || choice.action === "override") {
@@ -77,284 +97,300 @@ export default function ImportView({
       throw new Error("Unexpected repeated match decision");
     return { ...result, destination };
   }
-  async function importSingle(request: ImportRequest) {
-    const result = await importOne(request);
-    if (!result) return;
-    if ("reuse" in result)
-      await onReuse(result.reuse.match.song_id, result.reuse.presentationId);
-    else {
-      setPreviews([result]);
-      setSelected(0);
-    }
+
+  function importSources(sources: { name: string; request: ImportRequest }[]) {
+    if (!sources.length) return;
+    setOver(false);
+    setExpanded(false);
+    setTip(false);
+    void run(async () => {
+      const loaded: ReviewedImport[] = [];
+      const errors: string[] = [];
+      const matches: ConversionMatch[] = [];
+      for (const source of sources) {
+        try {
+          const result = await importOne(source.request);
+          if (result && "reuse" in result) {
+            const { match, presentationId } = result.reuse;
+            if (sources.length === 1) {
+              if (allowReplace()) {
+                await onReuse(match.song_id, presentationId);
+                clear();
+                return;
+              }
+            } else matches.push(match);
+          } else if (result) loaded.push(result);
+        } catch (error) {
+          errors.push(
+            source.name +
+              " · " +
+              (error instanceof Error ? error.message : String(error)),
+          );
+        }
+      }
+      if (loaded.length || matches.length) {
+        setReused(matches);
+        setPreviews(loaded);
+        setSelected(0);
+        setTip(!hideTip && !!loaded.length);
+      }
+      if (!loaded.length) setExpanded(true);
+      if (errors.length) throw new Error(errors.join("\n"));
+    });
+  }
+  function files(list: FileList | null) {
+    importSources(
+      Array.from(list ?? []).map((file) => ({
+        name: file.name,
+        request: async (processNew) => {
+          const form = new FormData();
+          form.append("file", file);
+          form.append("process_new", String(processNew));
+          return api<ImportResult>("/import/preview", {
+            method: "POST",
+            body: form,
+          });
+        },
+      })),
+    );
   }
   return (
     <>
       {matchDialog && (
         <ExistingConversion
           matches={matchDialog.matches}
-          choose={(choice) => matchDialog.resolve(choice)}
+          choose={matchDialog.resolve}
         />
       )}
-      {reused.map((item, i) => (
-        <p className="notice" key={`${item.song_id}-${i}`}>
-          Reused {item.title} from your library.{" "}
+      <section className="panel import-source">
+        <header className="panel-head">
+          <h1>Bring your lyrics</h1>
           <button
-            onClick={() =>
-              void run(() => onReuse(item.song_id, item.presentations[0]?.id))
-            }
+            aria-expanded={expanded}
+            aria-controls="import-body"
+            onClick={() => {
+              setExpanded(!expanded);
+              setTip(false);
+            }}
           >
-            Open saved conversion
+            {expanded ? "Collapse" : "Expand"}
+            <Icon name="chevron" size={14} />
           </button>
-        </p>
-      ))}
-      <div className="import-grid">
-        <section className="panel">
-          <div className="eyebrow">01 / ACQUIRE</div>
-          <h2>Bring your lyrics.</h2>
-          <p className="muted">
-            Select one or more lyric documents. Review extraction before
-            anything enters your song library.
-          </p>
-          <label className="drop-zone">
-            <span className="upload-icon">↥</span>
+        </header>
+        <div className="import-grid" id="import-body" hidden={!expanded}>
+          <label
+            className={over ? "drop-zone over" : "drop-zone"}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes("Files")) {
+                e.preventDefault();
+                setOver(true);
+              }
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(false);
+              if (!e.currentTarget.querySelector("input")?.matches(":disabled"))
+                files(e.dataTransfer.files);
+            }}
+          >
+            <div className="file-set">
+              {["pdf", "docx", "cho", "txt"].map((f) => (
+                <FileIcon file={f} size={29} key={f} />
+              ))}
+            </div>
             <strong>Choose lyric files</strong>
-            <span>PDF, ChordPro, DOCX, RTF, TXT or CSV · up to 20 MB each</span>
+            <span>Click to browse or drop files here.</span>
+            <small>Chord charts, lyric sheets and ChordPro</small>
             <input
               type="file"
               accept=".pdf,.docx,.rtf,.txt,.csv,.chordpro,.cho,.chopro,.crd,.pro"
               multiple
               aria-label="Choose lyric files"
               onChange={(e) => {
-                const files = Array.from(e.target.files ?? []);
-                void run(async () => {
-                  const loaded: ReviewedImport[] = [];
-                  const errors: string[] = [];
-                  for (const file of files) {
-                    try {
-                      const result = await importOne(async (processNew) => {
-                        const form = new FormData();
-                        form.append("file", file);
-                        form.append("mapping", JSON.stringify(mapping));
-                        form.append("process_new", String(processNew));
-                        return api<ImportResult>("/import/preview", {
-                          method: "POST",
-                          body: form,
-                        });
-                      });
-                      if (result && "reuse" in result) {
-                        if (files.length === 1)
-                          await onReuse(
-                            result.reuse.match.song_id,
-                            result.reuse.presentationId,
-                          );
-                      } else if (result) loaded.push(result);
-                    } catch (error) {
-                      errors.push(`${file.name}: ${error}`);
-                    }
-                  }
-                  setPreviews(loaded);
-                  setSelected(0);
-                  if (errors.length) throw new Error(errors.join("\n"));
-                });
+                files(e.target.files);
                 e.target.value = "";
               }}
             />
           </label>
-          <details>
-            <summary>CSV column mappings</summary>
-            <div className="form-grid">
-              {Object.entries(mapping).map(([key, value]) => (
-                <Field key={key} label={key}>
-                  <input
-                    value={value}
-                    onChange={(e) =>
-                      setMapping({ ...mapping, [key]: e.target.value })
-                    }
-                  />
-                </Field>
-              ))}
-            </div>
-          </details>
-          <details>
-            <summary>Paste lyrics instead</summary>
+          <div className="paste">
             <textarea
+              rows={7}
               aria-label="Paste lyrics"
-              rows={8}
               placeholder={
-                "Morning Light\n\nVerse 1\nYour original lyrics here…"
+                "Song title\n\nVerse 1\nType or paste your lyrics here…"
               }
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
             <button
+              className="primary"
               disabled={!text.trim()}
               onClick={() =>
-                void run(async () => {
-                  const submittedText = text;
-                  await importSingle((processNew) =>
-                    api<ImportResult>(
-                      "/import/text",
-                      post({
-                        text: submittedText,
-                        process_new: processNew,
-                      }),
-                    ),
-                  );
-                })
+                importSources([
+                  {
+                    name: "Pasted lyrics",
+                    request: (processNew) =>
+                      api<ImportResult>(
+                        "/import/text",
+                        post({ text, process_new: processNew }),
+                      ),
+                  },
+                ])
               }
             >
-              Parse and review text
+              Transcribe
             </button>
-          </details>
-        </section>
-        <section className="panel">
-          <div className="eyebrow">OPTIONAL SOURCES</div>
-          <h3>Find your source</h3>
-          <Field label="CCLI song number">
-            <input value={number} onChange={(e) => setNumber(e.target.value)} />
-          </Field>
-          <button
-            onClick={() =>
-              void run(async () =>
-                setDiscovery(
-                  await api(`/songselect/${encodeURIComponent(number)}`),
-                ),
-              )
-            }
-          >
-            Look up SongSelect
-          </button>
-          <div className="divider" />
-          <Field label="Web source">
-            <select
-              value={provider}
-              onChange={(e) => setProvider(e.target.value)}
-            >
-              {["hymnary", "genius", "elevation", "hillsong", "spotify"].map(
-                (p) => (
-                  <option key={p}>{p}</option>
-                ),
-              )}
-            </select>
-          </Field>
-          <Field label="Song or author">
-            <input value={query} onChange={(e) => setQuery(e.target.value)} />
-          </Field>
-          <button
-            onClick={() =>
-              void run(async () =>
-                setDiscovery(
-                  await api(
-                    `/discover/${provider}?query=${encodeURIComponent(query)}`,
-                  ),
-                ),
-              )
-            }
-          >
-            Find source link ↗
-          </button>
-          {discovery && (
-            <div className="notice">
-              <p>{discovery.reason ?? discovery.message}</p>
-              <a href={discovery.url} target="_blank" rel="noreferrer">
-                Open provider ↗
-              </a>
-            </div>
-          )}
-          <p className="muted small">
-            Provider links are manual discovery. Lyrics require your own
-            authorized text or export.
-          </p>
-        </section>
-      </div>
-      {previews.length > 0 && (
-        <section className="panel">
-          <div className="section-heading">
-            <div>
-              <div className="eyebrow">02 / REVIEW</div>
-              <h2>Extraction review</h2>
-            </div>
-            <select
-              aria-label="Choose extracted file"
-              value={selected}
-              onChange={(e) => setSelected(Number(e.target.value))}
-            >
-              {previews.map((p, i) => (
-                <option value={i} key={i}>
-                  {i + 1}. {p.song.title}
-                </option>
-              ))}
-            </select>
           </div>
-          {preview.extraction.warnings.map((warning, i) => (
-            <p className="notice" key={i}>
-              {warning}
-            </p>
-          ))}
-          {preview.song.processing?.engine === "songselect" && (
-            <p className="notice">
-              SongSelect parsed locally. Review the result below.
-            </p>
-          )}
-          <SongEditor
-            key={preview.song.id}
-            song={preview.song}
-            setSong={(song) =>
-              setPreviews(
-                previews.map((p, i) => (i === selected ? { ...p, song } : p)),
-              )
-            }
-          />
-          <div className="actions">
-            <span className="muted small">
-              {preview.destination?.action === "override"
-                ? `Save a new revision of ${preview.destination.match.title}. Earlier revisions remain available.`
-                : preview.destination?.action === "arrange"
-                  ? `Use the saved sections from ${preview.destination.match.title} to build another arrangement.`
-                  : "Saving checks for matching CCLI, title/authors and content."}
-            </span>
+        </div>
+      </section>
+      {!expanded && tip && (
+        <aside className="tip">
+          <div className="row">
+            <strong>You can re-import above if you messed up.</strong>
             <button
-              className="primary"
-              onClick={() =>
-                void run(async () => {
-                  const destination = preview.destination;
-                  const match = destination?.match;
-                  const body = match
-                    ? {
-                        song: preview.song,
-                        expected_revision: match.revision_id,
-                      }
-                    : preview.song;
-                  if (destination?.action === "arrange") {
-                    const { arrangement } = await api<{
-                      arrangement: string[] | null;
+              className="icon-button"
+              aria-label="Dismiss tip"
+              onClick={() => setTip(false)}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={hideTip}
+              onChange={(e) => setHideTip(e.target.checked)}
+            />
+            Don't show this again
+          </label>
+        </aside>
+      )}
+      {reused.map((item, i) => (
+        <p className="notice" key={i}>
+          Reused {item.title}.{" "}
+          <button
+            onClick={() => {
+              if (allowReplace())
+                void run(() =>
+                  onReuse(item.song_id, item.presentations[0]?.id),
+                );
+            }}
+          >
+            Open saved conversion
+          </button>
+        </p>
+      ))}
+      {preview && (
+        <section className="panel review">
+          <header className="panel-head">
+            <h2>Extraction review</h2>
+            <div className="file-choice">
+              <FileIcon file={type} />
+              {previews.length > 1 ? (
+                <select
+                  aria-label="Choose extracted file"
+                  value={selected}
+                  onChange={(e) => setSelected(Number(e.target.value))}
+                >
+                  {previews.map((item, i) => (
+                    <option key={i} value={i}>
+                      {i + 1}.{" "}
+                      {item.song.processing?.document.filename ||
+                        item.song.title}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span>
+                  {preview.song.processing?.document.filename || "Pasted text"}
+                </span>
+              )}
+            </div>
+          </header>
+          <div className="review-body">
+            {preview.extraction.warnings.map((warning, i) => (
+              <p className="notice" key={i}>
+                {warning}
+              </p>
+            ))}
+            {preview.song.processing?.engine === "songselect" && (
+              <p className="notice">
+                SongSelect parsed locally. Review the extracted sections before
+                saving.
+              </p>
+            )}
+            <SongEditor
+              key={preview.song.id}
+              reviewing
+              song={preview.song}
+              setSong={(song) =>
+                setPreviews(
+                  previews.map((p, i) => (i === selected ? { ...p, song } : p)),
+                )
+              }
+            />
+            {preview.destination && (
+              <p className="muted">
+                {preview.destination.action === "override"
+                  ? "Save a new revision of"
+                  : "Arrange the saved sections from"}{" "}
+                {preview.destination.match.title}.
+              </p>
+            )}
+            <div className="actions">
+              <button className="danger" onClick={clear}>
+                Clear import
+              </button>
+              <button
+                className="primary"
+                onClick={() =>
+                  void run(async () => {
+                    if (!allowReplace()) return;
+                    const destination = preview.destination;
+                    const match = destination?.match;
+                    const body = match
+                      ? {
+                          song: preview.song,
+                          expected_revision: match.revision_id,
+                        }
+                      : preview.song;
+                    if (destination?.action === "arrange") {
+                      const { arrangement } = await api<{
+                        arrangement: string[] | null;
+                      }>(
+                        `/songs/${destination.match.song_id}/arrangement-preview`,
+                        post(body),
+                      );
+                      await onArrange(
+                        destination.match.song_id,
+                        arrangement,
+                        destination.match.revision_id,
+                      );
+                      reviewed();
+                      return;
+                    }
+                    const result = await api<{
+                      song: Song;
+                      duplicate: boolean;
                     }>(
-                      `/songs/${destination.match.song_id}/arrangement-preview`,
+                      destination?.action === "override"
+                        ? `/songs/${destination.match.song_id}/import-replacement`
+                        : "/songs",
                       post(body),
                     );
-                    await onArrange(
-                      destination.match.song_id,
-                      arrangement,
-                      destination.match.revision_id,
-                    );
-                    return;
-                  }
-                  const result = await api<{ song: Song; duplicate: boolean }>(
-                    destination?.action === "override"
-                      ? `/songs/${destination.match.song_id}/import-replacement`
-                      : "/songs",
-                    post(body),
-                  );
-                  await onSaved(result.song);
-                })
-              }
-            >
-              {preview.destination?.action === "arrange"
-                ? "Review new arrangement →"
-                : preview.destination?.action === "override"
-                  ? "Save replacement as new revision"
-                  : "Save reviewed song →"}
-            </button>
+                    await onSaved(result.song);
+                    reviewed();
+                  })
+                }
+              >
+                {preview.destination?.action === "arrange"
+                  ? "Review new arrangement →"
+                  : preview.destination?.action === "override"
+                    ? "Save replacement as new revision"
+                    : "Save reviewed song →"}
+              </button>
+            </div>
           </div>
         </section>
       )}

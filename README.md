@@ -55,13 +55,13 @@ Open **http://127.0.0.1:8000**. API documentation: **http://127.0.0.1:8000/docs*
 
 ## First presentation
 
-1. Open **Import**, choose files or paste lyrics, and review the extracted sections. For CSV, set column mappings before choosing the file. Batch uploads have independent previews; save each reviewed song.
-2. Correct metadata, lyric lines, chords, and default arrangement. Save the reviewed song. Use **Download saved arrangement as ChordPro** in the editor for an editable chart. Subsequent edits create immutable revisions.
-3. In **Presentation**, drag a section from the bottom row into the top arrangement or click to append. Drag to reorder. Click an arranged section to move it, remove it or change its last line. Hover over an **ⓘ** to read the ending used for that visit.
+1. Start on **Import**. Drop files or paste lyrics and click **Transcribe**. Expand **Extraction decisions** to inspect flagged lines. After saving one song from a batch, return to **Import** to review the next file. CSV uses the standard `title`, `section` and `lyrics` headers. Custom mappings are available via the CLI.
+2. Save the reviewed song. In **Edit**, check its metadata, lyrics, musical passages and default arrangement. **Save song revision** is below the section cards. Use **Download saved arrangement as ChordPro** in the editor for an editable chart. Subsequent edits create immutable revisions.
+3. In **Present**, drag a section from the bottom row into the top arrangement or click to append. Drag to reorder. Click an arranged section to move it, remove it or change its last line. Hover over an **ⓘ** to read the ending used for that visit.
 4. Choose a font, capitalization and size (12–80 pt). The preview reflows as you adjust the size. Save church defaults such as **Arial, 72 pt, ALL CAPS** under **Settings**. Sentence case recognizes sacred names and titles.
-5. Select text and background colors or choose **Clear background**. Check the preview and save the arrangement. Export TXT, PPTX, [PDF](docs/EXPORT_IMPORT.md#pdf) or [experimental PRO](docs/EXPORT_IMPORT.md#native-propresenter-experimental). Download to a chosen folder using your browser, or find the original staged file in the displayed application export directory.
+5. Select text and background colors or open **Bg** and check **Clear background**. Check the preview and click **Save Lyric Slides**. Export TXT, PPTX, [PDF](docs/EXPORT_IMPORT.md#pdf) or [experimental PRO](docs/EXPORT_IMPORT.md#native-propresenter-experimental). Export starts a browser download immediately. The app also keeps the staged file in the library’s exports folder.
 6. Import using the workflow in [Export and import](docs/EXPORT_IMPORT.md). Review the result in ProPresenter before use.
-7. Reopen a song from the dashboard; saved presentations, revisions, and downloads remain available.
+7. Search the song library by title or CCLI number and click a card to reopen a song. Use **+** to create a folder. Drag songs between folders or use the move arrow on a card. Removing a folder returns its songs to **Unfiled**. Expand **Recent imports** to reopen a song or **Recent exports** to download a slide file again.
 
 When an import resembles a saved song, **Use existing song** opens it, **Create
 new arrangement** starts with the saved sections, and **Override existing song**
@@ -85,7 +85,7 @@ and import the download under **Slides**. Each page contains one slide.
 - UTF-8 TXT, editable 16:9 PPTX, fixed-layout PDF and experimental ProPresenter file exports with unique filenames, hashes and history.
 - Alembic-managed SQLite, duplicate checks, immutable revisions, optimistic editor conflicts, saved presentations, import/export history, and consistent database backups including original files and staged exports.
 - Local web UI and CLI sharing the same import, editing and export services.
-- Explicit SongSelect unavailable status, an official-adapter extension contract, source links, and authorized manual import.
+- Local SongSelect file import. The separate developer API retains the manual source-link helpers.
 
 ## Compatibility and boundaries
 
@@ -119,6 +119,14 @@ ReChorder serve
 ```
 
 CLI errors return a nonzero exit code. Output is JSON for inspectable commands. CLI and UI use the same application services.
+
+## Feedback & Support
+
+Set `feedbackFormUrl` to the Google Form responder URL and `contactEmail` to
+the pilot support address in [frontend/src/support.ts](frontend/src/support.ts).
+Both fields are optional and visible to testers. Rebuild the frontend and
+repackage the pilot after editing. The local help dialog works with both
+fields blank. It never sends song data or feedback automatically.
 
 ## Data and development
 

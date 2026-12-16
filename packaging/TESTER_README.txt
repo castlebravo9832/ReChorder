@@ -22,8 +22,8 @@ Upgrades keep using an existing .prolyrics library in place when .rechorder
 does not exist. Back up that data before upgrading. Replacing the app folder
 does not replace your library. This pilot has no automatic updater.
 
-Local importing, editing and exporting work without internet. Optional source
-links open external websites. Download TXT, PPTX or PDF for manual import.
+Local importing, editing and exporting work without internet. On Present,
+choose Save Lyric Slides, then Export to download TXT, PPTX or PDF.
 For WorshipTools Presenter on Mac, use Slides to import a PDF. Clear slides
 export with a contrasting black or white background in this format.
 Experimental .pro files are available for testing in a disposable ProPresenter

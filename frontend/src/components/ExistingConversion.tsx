@@ -1,3 +1,4 @@
+import { FileIcon } from "./Icons";
 import Modal from "./Modal";
 
 export type ConversionMatch = {
@@ -94,7 +95,8 @@ export default function ExistingConversion({
                     key={item.id}
                     href={item.download_url}
                   >
-                    Download {item.format.toUpperCase()} · {item.id.slice(0, 6)}
+                    <FileIcon file={item.format} /> Download{" "}
+                    {item.format.toUpperCase()} · {item.id.slice(0, 6)}
                   </a>
                 ))}
               </div>

@@ -46,6 +46,15 @@ def main() -> None:
             ROOT / "frontend" / "node_modules" / name / "LICENSE",
             notices / f"{name}.txt",
         )
+    for package in (
+        "@fontsource/alata",
+        "@fontsource-variable/instrument-sans",
+        "@fontsource-variable/red-hat-mono",
+    ):
+        shutil.copy2(
+            ROOT / "frontend" / "node_modules" / package / "LICENSE",
+            notices / f"{package.split('/')[-1]}-OFL.txt",
+        )
     if sys.platform == "darwin":
         launcher = bundle / "Start ReChorder.command"
         launcher.write_text('#!/bin/sh\ncd -- "$(dirname -- "$0")"\nexec ./ReChorder\n')

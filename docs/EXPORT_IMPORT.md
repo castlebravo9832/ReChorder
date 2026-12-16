@@ -1,5 +1,7 @@
 # Export and import
 
+In **Present**, choose **Save Lyric Slides**, select the file format and click **Export**. The browser starts the download. **Recent exports** lists the last three files for repeat downloads.
+
 Presentation exports are staged under `~/.rechorder/exports` (or `RECHORDER_DATA_DIR/exports`). Unique filenames contain an export UUID. The application serializes the file, validates it, writes without overwriting, checks the SHA-256 of the result, then records success. File export is distinct from successful import into ProPresenter.
 
 ## ChordPro
@@ -49,7 +51,7 @@ still show a white canvas. Choose a contrasting text color for that destination.
 
 ## Native ProPresenter (experimental)
 
-From **Presentation**, save the arrangement, select **PRO · ProPresenter
+From **Present**, save the arrangement, select **PRO · ProPresenter
 (experimental)**, then export and download the file. The CLI supports
 `ReChorder export PRESENTATION_ID --format pro`. Use the presentation file
 import workflow in an isolated ProPresenter library. Check both preview and

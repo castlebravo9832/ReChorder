@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { FileIcon } from "./Icons";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, post } from "../api";
 import Typography from "./Typography";
 import ArrangementEditor from "./ArrangementEditor";
@@ -11,6 +12,7 @@ import {
   type Presentation,
 } from "../types";
 export default function Generator({
+  onExport,
   dirty,
   song,
   settings,
@@ -19,6 +21,7 @@ export default function Generator({
   setPresentation,
   draftOrder,
 }: {
+  onExport: () => Promise<void>;
   dirty: boolean;
   song: Song;
   settings: Settings;
@@ -47,30 +50,21 @@ export default function Generator({
   const [order, setOrder] = useState(
     presentation?.arrangement ?? draftOrder ?? song.arrangement,
   );
+  const stripRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(0);
   const [format, setFormat] = useState(settings.default_format);
   const [delimiter, setDelimiter] = useState("\\n\\n");
   const [txtLabels, setTxtLabels] = useState(true);
-  const [exported, setExported] = useState<{
-    download_url: string;
-    path: string;
-  } | null>(null);
-  const [breaks, setBreaks] = useState(JSON.stringify(config.manual_breaks));
   const [preview, setPreview] = useState<{
     request: string;
     result?: Presentation;
     error?: string;
   }>();
-  let request: string | undefined;
-  try {
-    request = JSON.stringify({
-      config: { ...config, manual_breaks: JSON.parse(breaks) },
-      arrangement: order,
-      expected_revision: song.revision_id,
-    });
-  } catch {
-    // An incomplete manual-break edit will be ready to preview once it is valid JSON.
-  }
+  const request = JSON.stringify({
+    config,
+    arrangement: order,
+    expected_revision: song.revision_id,
+  });
   const savedRequest =
     presentation &&
     JSON.stringify({
@@ -83,7 +77,7 @@ export default function Generator({
   const shown = matchesSaved ? presentation : draft?.result;
   // Keep the previous frame visible during a slider drag. Save and export
   // still require a response for the exact current request.
-  const pending = !dirty && request !== undefined && !matchesSaved && !draft;
+  const pending = !dirty && !matchesSaved && !draft;
   const slides =
     (shown ?? (pending ? (preview?.result ?? presentation) : null))?.slides ??
     [];
@@ -92,7 +86,14 @@ export default function Generator({
   const colors = pending ? config.theme : slide?.theme;
 
   useEffect(() => {
-    if (dirty || matchesSaved || request === undefined) return;
+    const strip = stripRef.current;
+    const button = strip?.querySelector<HTMLElement>(".selected");
+    if (strip && button)
+      strip.scrollLeft =
+        button.offsetLeft - (strip.clientWidth - button.clientWidth) / 2;
+  }, [activeIndex, slides.length]);
+  useEffect(() => {
+    if (dirty || matchesSaved) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -129,172 +130,90 @@ export default function Generator({
   };
   return (
     <div className="generator-grid">
-      <section className="panel arrangement-panel">
-        {dirty && (
-          <p className="notice">
-            Song edits are unsaved. Return to Song editor and save the revision
-            before generating.
-          </p>
-        )}
-        <ArrangementEditor
-          changes={shown?.ending_changes ?? []}
-          sections={song.sections}
-          order={order}
-          setOrder={setOrder}
-          endings={config.transition_endings ?? []}
-          setEndings={(endings) => change("transition_endings", endings)}
-        />
-      </section>
-      <section className="panel">
-        <div className="eyebrow">03 / SLIDE STYLE</div>
-        <Typography config={config} update={setConfig} />
-        <div className="checks">
-          {(
-            [
-              "title_slide",
-              "copyright_slide",
-              "section_labels",
-              "remove_punctuation",
-              "remove_parentheticals",
-              "expand_contractions",
-              "include_chords",
-              "include_non_lyrical",
-            ] as const
-          ).map((key) => (
-            <label key={key}>
-              <input
-                type="checkbox"
-                checked={config[key]}
-                onChange={(e) => change(key, e.target.checked)}
-              />
-              {key === "include_non_lyrical"
-                ? "Include non-lyrical sections"
-                : key === "expand_contractions"
-                  ? "Expand musical contractions"
-                  : key.replaceAll("_", " ")}
-            </label>
-          ))}
-        </div>
-        <details>
-          <summary>Manual slide breaks</summary>
-          <p className="muted small">
-            JSON maps section IDs to zero-based line indices. Example:{" "}
-            {`{"verse1":[2,5]}`} breaks before lines 3 and 6.
-          </p>
-          <textarea
-            aria-label="Manual slide breaks"
-            value={breaks}
-            onChange={(e) => setBreaks(e.target.value)}
-            rows={3}
-          />
-        </details>
-        <button
-          className="primary full"
-          disabled={dirty || !request || (!matchesSaved && !draft?.result)}
-          onClick={() =>
-            void run(async () => {
-              const result = await api<Presentation>(
-                `/songs/${song.id}/generate`,
-                { method: "POST", body: request },
-              );
-              await setPresentation(result);
-              setSelected(0);
-              setExported(null);
-            })
-          }
-        >
-          Save arrangement →
-        </button>
-        <p className="muted small">
-          Preview uses saved song revision {song.revision_number}. Saving adds
-          an arrangement to the library.
-        </p>
-      </section>
-      <div>
-        <section className="panel preview-panel">
-          <div className="section-heading">
-            <div>
-              <div className="eyebrow">SLIDE PREVIEW</div>
-              <h3>{shown?.title ?? song.title}</h3>
-            </div>
-            <span className="pill">{pending ? "Updating…" : "16:9"}</span>
-          </div>
-          {slide ? (
-            <>
-              <div
-                className="slide"
-                data-clear={colors?.transparent_background}
-                style={{
-                  background: colors?.transparent_background
-                    ? undefined
-                    : colors?.background,
-                  color: colors?.foreground,
-                  fontFamily: pending ? config.theme.font : slide.theme.font,
-                  textAlign: slide.theme.alignment,
-                  padding: `0 ${slide.theme.margin * 100}%`,
-                }}
-              >
-                <div className="slide-label">{slide.label}</div>
-                <div
-                  style={{
-                    fontSize: `${((pending ? config.theme.font_size : slide.theme.font_size) / (960 * (1 - 2 * slide.theme.margin))) * 100}cqw`,
-                  }}
-                >
-                  {slide.lines.map((line, i) => (
-                    <div key={i}>{line}</div>
-                  ))}
-                </div>
-              </div>
-              <div className="row preview-nav">
-                <button
-                  disabled={activeIndex <= 0}
-                  onClick={() => setSelected(activeIndex - 1)}
-                >
-                  ←
-                </button>
-                <span>
-                  {activeIndex + 1} / {slides.length} · {slide.section_id} ·
-                  occurrence {slide.occurrence}
-                </span>
-                <button
-                  disabled={activeIndex >= slides.length - 1}
-                  onClick={() => setSelected(activeIndex + 1)}
-                >
-                  →
-                </button>
-              </div>
-              <div className="thumbnails">
-                {slides.map((s, i) => (
-                  <button
-                    className={activeIndex === i ? "selected" : ""}
-                    onClick={() => setSelected(i)}
-                    key={s.id}
-                  >
-                    <span>{i + 1}</span>
-                    {s.lines[0]}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <Empty>
-              {dirty
-                ? "Save song edits to refresh the preview."
-                : !request
-                  ? "Enter valid JSON for manual slide breaks."
-                  : (draft?.error ?? "Updating preview…")}
-            </Empty>
+      <div className="inspector">
+        <section className="panel arrangement-panel">
+          {dirty && (
+            <p className="notice">
+              Song edits are unsaved. Return to Song editor and save the
+              revision before generating.
+            </p>
           )}
+          <ArrangementEditor
+            changes={shown?.ending_changes ?? []}
+            sections={song.sections}
+            order={order}
+            setOrder={setOrder}
+            endings={config.transition_endings ?? []}
+            setEndings={(endings) => change("transition_endings", endings)}
+          />
         </section>
-        <section className="panel">
-          <div className="eyebrow">04 / EXPORT</div>
-          <h3>Ready for the booth</h3>
-          <div className="form-grid">
+        <section className="panel style-panel">
+          <div className="panel-head">
+            <h2>Slide style</h2>
+            <span>Typography &amp; rules</span>
+          </div>
+          <Typography config={config} update={setConfig} />
+          <div className="checks">
+            {(
+              [
+                "title_slide",
+                "copyright_slide",
+                "section_labels",
+                "remove_punctuation",
+                "remove_parentheticals",
+                "expand_contractions",
+                "include_chords",
+                "include_non_lyrical",
+              ] as const
+            ).map((key) => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  checked={config[key]}
+                  onChange={(e) => change(key, e.target.checked)}
+                />
+                {key === "include_non_lyrical"
+                  ? "Include non-lyrical sections"
+                  : key === "expand_contractions"
+                    ? "Expand musical contractions"
+                    : key[0].toUpperCase() + key.slice(1).replaceAll("_", " ")}
+              </label>
+            ))}
+          </div>
+          <button
+            className="primary full"
+            disabled={dirty || (!matchesSaved && !draft?.result)}
+            onClick={() =>
+              void run(async () => {
+                const result = await api<Presentation>(
+                  `/songs/${song.id}/generate`,
+                  { method: "POST", body: request },
+                );
+                await setPresentation(result);
+                setSelected(0);
+              })
+            }
+          >
+            Save Lyric Slides
+          </button>
+          <p className="muted small">
+            {matchesSaved
+              ? "Slides saved. Export below."
+              : "Save a new arrangement to enable export."}
+          </p>
+        </section>
+
+        <section className="panel export-panel">
+          <div className="panel-head">
+            <h2>Export</h2>
+            <span>Direct download</span>
+          </div>
+          <div className="export-format">
+            <FileIcon file={format} size={25} />
             <Field label="File format">
               <select
                 value={format}
                 onChange={(e) => {
-                  setExported(null);
                   setFormat(e.target.value);
                 }}
               >
@@ -343,38 +262,125 @@ export default function Generator({
               </label>
             </>
           )}
+
           <button
             disabled={!presentation || !matchesSaved}
-            className="primary"
+            className="primary full"
             onClick={() =>
-              void run(async () =>
-                setExported(
-                  await api(
-                    `/presentations/${presentation!.id}/export`,
-                    post({
-                      format,
-                      delimiter: delimiter.replaceAll("\\n", "\n"),
-                      include_section_labels: txtLabels,
-                    }),
-                  ),
-                ),
-              )
+              void run(async () => {
+                if (!presentation || !matchesSaved) return;
+                const file = await api<{
+                  download_url: string;
+                  filename: string;
+                }>(
+                  `/presentations/${presentation.id}/export`,
+                  post({
+                    format,
+                    delimiter: delimiter.replaceAll("\\n", "\n"),
+                    include_section_labels: txtLabels,
+                  }),
+                );
+                const link = document.createElement("a");
+                link.href = file.download_url;
+                link.download = file.filename;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                await onExport();
+              })
             }
           >
+            <FileIcon file={format} />
             Export {format.toUpperCase()} ↓
           </button>
-          {exported && matchesSaved && (
-            <div className="export-result">
-              <a className="download" href={exported.download_url} download>
-                {format === "pro"
-                  ? "Download experimental .pro ↓"
-                  : "Download verified file ↓"}
-              </a>
-              <p className="small muted">Saved to {exported.path}</p>
-            </div>
-          )}
         </section>
       </div>
+      <section className="preview-panel">
+        <div className="stage">
+          <div className="section-heading">
+            <div>
+              <h2>Slide preview</h2>
+              <span>{shown?.title ?? song.title}</span>
+            </div>
+            <span className="pill">{pending ? "Updating…" : "16:9"}</span>
+          </div>
+          {slide ? (
+            <>
+              <div
+                className="slide"
+                data-clear={colors?.transparent_background}
+                style={{
+                  background: colors?.transparent_background
+                    ? undefined
+                    : colors?.background,
+                  color: colors?.foreground,
+                  fontFamily: pending ? config.theme.font : slide.theme.font,
+                  textAlign: slide.theme.alignment,
+                  padding: `0 ${slide.theme.margin * 100}%`,
+                }}
+              >
+                <div className="slide-label">{slide.label}</div>
+                <div
+                  style={{
+                    fontSize: `${((pending ? config.theme.font_size : slide.theme.font_size) / (960 * (1 - 2 * slide.theme.margin))) * 100}cqw`,
+                  }}
+                >
+                  {slide.lines.map((line, i) => (
+                    <div key={i}>{line}</div>
+                  ))}
+                </div>
+              </div>
+              <div className="row preview-nav">
+                <button
+                  disabled={activeIndex <= 0}
+                  onClick={() => setSelected(activeIndex - 1)}
+                >
+                  ← Prev
+                </button>
+                <span>
+                  {activeIndex + 1} / {slides.length} · {slide.section_id} ·
+                  occurrence {slide.occurrence}
+                </span>
+                <button
+                  disabled={activeIndex >= slides.length - 1}
+                  onClick={() => setSelected(activeIndex + 1)}
+                >
+                  Next →
+                </button>
+              </div>
+            </>
+          ) : (
+            <Empty>
+              {dirty
+                ? "Save song edits to refresh the preview."
+                : (draft?.error ?? "Updating preview…")}
+            </Empty>
+          )}
+        </div>
+        {!!slides.length && (
+          <div className="panel strip">
+            <h3>Slide strip ({slides.length})</h3>
+            <div className="thumbnails" ref={stripRef}>
+              {slides.map((s, i) => (
+                <button
+                  key={s.id}
+                  aria-current={activeIndex === i ? "true" : undefined}
+                  className={activeIndex === i ? "selected" : ""}
+                  onClick={() => setSelected(i)}
+                >
+                  <span>
+                    {String(i + 1).padStart(2, "0")} ·{" "}
+                    {song.sections.find(
+                      (section) => section.id === s.section_id,
+                    )?.label ?? s.section_id}
+                  </span>
+                  <strong>{s.lines[0]}</strong>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

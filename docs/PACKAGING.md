@@ -30,6 +30,10 @@ before distributing a binary. [Upstream notices](https://github.com/lxml/lxml/bl
 
 ## Build
 
+Before building, set the optional Google Form responder URL and contact
+address in `frontend/src/support.ts`. Blank entries stay hidden. The three
+interface fonts ship locally with their OFL notices in the licenses folder.
+
 Run from the main `ReChorder/` app folder, with Python 3.12+ and the README's Node
 version installed. Use a clean build environment, never the research environment.
 Dependency installation and `npm ci` require internet. The frontend lockfile is

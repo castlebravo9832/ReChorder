@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../api";
 import type { Config } from "../types";
 import { Field } from "./shared";
@@ -14,6 +14,20 @@ export default function Typography({
   const [unavailable, setUnavailable] = useState(false);
   const [input, setInput] = useState<string>();
   const { theme } = config;
+  const slider = useId();
+  const bg = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function outside(e: Event) {
+      if (bg.current && !bg.current.contains(e.target as Node))
+        bg.current.open = false;
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, []);
   useEffect(() => {
     api<Record<string, boolean>>("/presentation-fonts")
       .then(setFonts)
@@ -59,9 +73,9 @@ export default function Typography({
         </Field>
       </div>
       <div className="type-size">
-        <label htmlFor="font-slider">Size</label>
+        <label htmlFor={slider}>Size</label>
         <input
-          id="font-slider"
+          id={slider}
           type="range"
           min={12}
           max={80}
@@ -87,9 +101,10 @@ export default function Typography({
       </div>
       <div className="slide-colors">
         <label>
-          Text color
+          Text
           <input
             type="color"
+            aria-label="Text color"
             value={theme.foreground}
             onChange={(e) =>
               update({
@@ -99,33 +114,62 @@ export default function Typography({
             }
           />
         </label>
-        <label>
-          Background
-          <input
-            type="color"
-            value={theme.background}
-            disabled={theme.transparent_background}
-            onChange={(e) =>
-              update({
-                ...config,
-                theme: { ...theme, background: e.target.value },
-              })
+        <details
+          className="bg-picker"
+          ref={bg}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.currentTarget.open = false;
+              e.currentTarget.querySelector("summary")?.focus();
             }
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={theme.transparent_background}
-            onChange={(e) =>
-              update({
-                ...config,
-                theme: { ...theme, transparent_background: e.target.checked },
-              })
-            }
-          />
-          Clear background
-        </label>
+          }}
+        >
+          <summary>
+            <span
+              className="swatch"
+              data-clear={theme.transparent_background}
+              style={{ backgroundColor: theme.background }}
+            />
+            Bg{" "}
+            <code>
+              {theme.transparent_background
+                ? "Clear"
+                : theme.background.toUpperCase()}
+            </code>
+          </summary>
+          <div className="popover">
+            <label>
+              Background
+              <input
+                type="color"
+                value={theme.background}
+                disabled={theme.transparent_background}
+                onChange={(e) =>
+                  update({
+                    ...config,
+                    theme: { ...theme, background: e.target.value },
+                  })
+                }
+              />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={theme.transparent_background}
+                onChange={(e) =>
+                  update({
+                    ...config,
+                    theme: {
+                      ...theme,
+                      transparent_background: e.target.checked,
+                    },
+                  })
+                }
+              />
+              Clear background
+            </label>
+          </div>
+        </details>
       </div>
       {unavailable && (
         <p role="alert" className="muted small">

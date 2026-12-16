@@ -1,3 +1,4 @@
+import { FileIcon } from "./Icons";
 import { useState } from "react";
 import { api, post } from "../api";
 import type {
@@ -93,11 +94,15 @@ export default function ProcessingReview({
               ].includes(row.category)),
     ) ?? [];
   return (
-    <details
-      className="processing-review"
-      open={unresolved > 0 || !report || !!report.warnings.length}
-    >
-      <summary>Extraction decisions · {unresolved} need review</summary>
+    <details className="processing-review" data-review={unresolved > 0}>
+      <summary>
+        Extraction decisions{" "}
+        <span>
+          {unresolved === 1
+            ? "1 line needs review"
+            : unresolved + " lines need review"}
+        </span>
+      </summary>
       <p className="muted small">
         Original text stays intact. Review classification and cleanup here;
         split or join lyric lines in the section editor below. Reprocessing
@@ -117,6 +122,7 @@ export default function ProcessingReview({
                       : "Saved extraction"}
               </span>
               <span className="small muted">
+                <FileIcon file={report.document.filename || "txt"} />{" "}
                 {report.document.filename || "Pasted text"} ·{" "}
                 {report.document.encoding ?? "Document text"}
                 {report.document.encoding_uncertain
@@ -154,7 +160,9 @@ export default function ProcessingReview({
                         ? "Join one-sided syllable gaps"
                         : key === "infer_pdf_stanzas"
                           ? "Use PDF vertical gaps as stanza breaks"
-                          : key.replaceAll("_", " ")}
+                          : key === "collapse_spaces"
+                            ? "Collapse spaces"
+                            : "Join PDF wraps"}
                     </label>
                   ))}
                 </div>

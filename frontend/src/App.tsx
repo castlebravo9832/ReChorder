@@ -1,24 +1,26 @@
-import { useEffect, useState } from "react";
-import { api } from "./api";
+import { Fragment, useEffect, useState } from "react";
+import { api, ApiError } from "./api";
 import {
   defaultConfig,
   type History,
+  type LibraryLayout,
   type Presentation,
   type Settings,
   type Song,
   type SongSummary,
 } from "./types";
+import Library from "./components/Library";
+import { Icon, FileIcon } from "./components/Icons";
 import { Empty, type Run } from "./components/shared";
 import SongEditor from "./components/SongEditor";
 import ImportView from "./components/ImportView";
 import Generator from "./components/Generator";
 import SettingsView from "./components/SettingsView";
-type View =
-  "Dashboard" | "Import" | "Song editor" | "Presentation" | "Settings";
+type View = "Import" | "Song editor" | "Presentation" | "Settings";
 const date = (value: string) =>
   new Date(value.endsWith("Z") ? value : value + "Z").toLocaleString();
 export default function App() {
-  const [view, setView] = useState<View>("Dashboard");
+  const [view, setView] = useState<View>("Import");
   const [songs, setSongs] = useState<SongSummary[]>([]);
   const [song, setSong] = useState<Song | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -31,7 +33,16 @@ export default function App() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [search, setSearch] = useState("");
+  const [drawer, setDrawer] = useState(false);
+  const [importType, setImportType] = useState("");
+  const [layout, setLayout] = useState<LibraryLayout>({
+    version: 0,
+    folders: [],
+    assignments: {},
+    hide_reimport_tip: false,
+  });
+  const [ready, setReady] = useState(false);
+  const [studio, setStudio] = useState(false);
   const [savedPresentations, setSavedPresentations] = useState<
     { id: string; title: string; slides: number; created_at: string }[]
   >([]);
@@ -61,8 +72,14 @@ export default function App() {
   }
   useEffect(() => {
     void run(async () => {
-      await refresh();
-      setSettings(await api<Settings>("/settings"));
+      const [preferences, library] = await Promise.all([
+        api<Settings>("/settings"),
+        api<LibraryLayout>("/library-layout"),
+        refresh(),
+      ]);
+      setSettings(preferences);
+      setLayout(library);
+      setReady(true);
     });
   }, []);
   const loadSong = async (
@@ -80,117 +97,167 @@ export default function App() {
         "Song revision changed. Reopen the latest song before arranging.",
       );
     }
+    const saved = presentationId
+      ? await api<Presentation>(`/presentations/${presentationId}`)
+      : null;
     setSong(s);
     setDirty(false);
     setDraftOrder(undefined);
-    setPresentation(
-      presentationId
-        ? await api<Presentation>(`/presentations/${presentationId}`)
-        : null,
-    );
+    setPresentation(saved);
+    setStudio(!!saved);
     setSavedPresentations(p);
     setRevisions(r);
-    setView(presentationId ? "Presentation" : "Song editor");
+    navigate(presentationId ? "Presentation" : "Song editor");
   };
-  const openSong = (id: string) => void run(() => loadSong(id));
-  const titles: Record<View, string> = {
-    Dashboard: "A little preparation. A clear message.",
-    Import: "From source to song.",
-    "Song editor": "Make every line count.",
-    Presentation: "Give the words room.",
-    Settings: "Set up your workspace.",
-  };
+
+  function navigate(next: View) {
+    setView(next);
+    setDrawer(false);
+    setMessage("");
+    setError("");
+    if (next === "Presentation" && song) setStudio(true);
+    window.scrollTo(0, 0);
+  }
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawer(false);
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, []);
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  const allowReplace = () =>
+    !dirty || window.confirm("Discard unsaved song edits?");
+  function openSong(id: string) {
+    if (id === song?.id) navigate("Song editor");
+    else if (allowReplace()) void run(() => loadSong(id));
+  }
+  function saveLayout(next: LibraryLayout) {
+    setLayout(next);
+    void run(async () => {
+      try {
+        setLayout(
+          await api<LibraryLayout>("/library-layout", {
+            method: "PUT",
+            body: JSON.stringify(next),
+          }),
+        );
+      } catch (e) {
+        setLayout(layout);
+        if (e instanceof ApiError && e.status === 409)
+          setLayout(await api<LibraryLayout>("/library-layout"));
+        throw e;
+      }
+    });
+  }
+  const inSong = view === "Song editor" || view === "Presentation";
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <a
-          className="brand"
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            setView("Dashboard");
-            void run(refresh);
-          }}
-        >
-          <span className="brand-mark">
-            R<span>≋</span>
-          </span>
-          <span>
-            ReChorder<small>WORSHIP PREPARATION</small>
-          </span>
-        </a>
-        <div className="workspace-label">YOUR WORKSPACE</div>
-        <nav>
-          {(
-            [
-              "Dashboard",
-              "Import",
-              "Song editor",
-              "Presentation",
-              "Settings",
-            ] as View[]
-          ).map((item, i) => (
-            <button
-              className={view === item ? "active" : ""}
-              key={item}
-              disabled={busy}
-              onClick={() => {
-                setView(item);
-                if (item === "Dashboard") void run(refresh);
-              }}
-            >
-              <span className="nav-icon">{["▦", "↥", "≡", "▣", "⚙"][i]}</span>
-              {item}
-              {item === "Import" && <span className="nav-plus">+</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-footer">
-          <span className="status-dot" /> Local workspace
-          <span className="version">RECHORDER / MVP 0.1</span>
-        </div>
+      {drawer && (
+        <button
+          aria-label="Dismiss library"
+          className="scrim"
+          onClick={() => setDrawer(false)}
+        />
+      )}
+      <aside className={drawer ? "sidebar open" : "sidebar"} id="sidebar">
+        <Library
+          songs={songs}
+          history={history}
+          layout={layout}
+          active={song?.id}
+          busy={busy || !ready}
+          saveLayout={saveLayout}
+          openSong={openSong}
+          navigate={navigate}
+          settings={view === "Settings"}
+          close={() => setDrawer(false)}
+        />
       </aside>
       <main>
         <header className="topbar">
-          <div>
-            <span className="muted">Workspace</span>
-            <span className="breadcrumb">/</span>
+          <button
+            className="mobile-only icon-button"
+            aria-expanded={drawer}
+            aria-controls="sidebar"
+            aria-label="Open library"
+            onClick={() => setDrawer(true)}
+          >
+            <Icon name="menu" size={20} />
+          </button>
+          <div className="breadcrumb">
+            <span>Workspace</span>
+            <span>/</span>
             {view}
+            {inSong && song && <strong title={song.title}>{song.title}</strong>}
+          </div>
+          <nav aria-label="Workflow timeline">
+            {(["Import", "Song editor", "Presentation"] as const).map(
+              (step, i) => (
+                <Fragment key={step}>
+                  {i > 0 && <Icon name="right" size={14} />}
+                  <button
+                    disabled={busy}
+                    aria-current={view === step ? "step" : undefined}
+                    onClick={() => navigate(step)}
+                  >
+                    <span>{i + 1}.</span> {["Import", "Edit", "Present"][i]}
+                  </button>
+                </Fragment>
+              ),
+            )}
+          </nav>
+          <div className="top-status" aria-live="polite">
+            {view === "Settings" ? (
+              "ReChorder"
+            ) : view === "Import" ? (
+              importType ? (
+                <>
+                  <FileIcon file={importType} />
+                  {importType} import
+                </>
+              ) : (
+                "No file selected"
+              )
+            ) : !song ? (
+              "No song selected"
+            ) : view === "Presentation" ? (
+              `REV ${presentation ? (revisions.find((r) => r.id === presentation.revision_id)?.number ?? song.revision_number) : song.revision_number} · 16:9`
+            ) : (
+              `CCLI ${song.ccli_number || "—"}`
+            )}
           </div>
         </header>
         <div className="content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">
-                {view === "Dashboard"
-                  ? "READY FOR SUNDAY"
-                  : "RECHORDER / " + view.toUpperCase()}
-              </div>
-              <h1>{titles[view]}</h1>
-              <p className="muted">
-                {view === "Dashboard"
-                  ? "Your songs, arrangements, and slides. One local workspace."
-                  : song && ["Song editor", "Presentation"].includes(view)
-                    ? song.title
-                    : "A thoughtful workflow for the people behind the screens."}
-              </p>
-            </div>
-            {view === "Dashboard" && (
-              <button className="primary" onClick={() => setView("Import")}>
-                + Import lyrics
-              </button>
-            )}
-          </div>
           {error && (
             <div className="error" role="alert">
-              <strong>Couldn’t complete that action.</strong>
-              <div>{error}</div>
-              <button onClick={() => setError("")}>Dismiss</button>
+              <span>{error}</span>
+              <button
+                onClick={() => (ready ? setError("") : location.reload())}
+              >
+                {ready ? "Dismiss" : "Reload"}
+              </button>
             </div>
           )}
           {message && (
             <div className="success" role="status">
+              <Icon name="check" />
               {message}
+              <button
+                className="icon-button"
+                aria-label="Dismiss message"
+                onClick={() => setMessage("")}
+              >
+                <Icon name="close" />
+              </button>
             </div>
           )}
           {busy && (
@@ -198,225 +265,69 @@ export default function App() {
               Working…
             </div>
           )}
-          <fieldset disabled={busy} className="workspace-content">
-            {view === "Dashboard" && (
-              <>
-                <div className="stats">
-                  <div>
-                    <span>SONG LIBRARY</span>
-                    <strong>{String(songs.length).padStart(2, "0")}</strong>
-                    <small>Ready to arrange</small>
-                  </div>
-                  <div>
-                    <span>RECENT IMPORTS</span>
-                    <strong>
-                      {String(history.imports.length).padStart(2, "0")}
-                    </strong>
-                    <small>Reviewed and saved</small>
-                  </div>
-                  <div>
-                    <span>STAGED EXPORTS</span>
-                    <strong>
-                      {String(history.exports.length).padStart(2, "0")}
-                    </strong>
-                    <small>Portable presentations</small>
-                  </div>
-                </div>
-                <div className="dashboard-grid">
-                  <section className="panel">
-                    <div className="section-heading">
-                      <h2>
-                        Your song library{" "}
-                        <span className="count">{songs.length}</span>
-                      </h2>
-                      <input
-                        aria-label="Search song library"
-                        placeholder="Search title or CCLI…"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                      />
-                    </div>
-                    {songs
-                      .filter((s) =>
-                        `${s.title} ${s.ccli_number ?? ""}`
-                          .toLowerCase()
-                          .includes(search.toLowerCase()),
-                      )
-                      .map((s) => (
-                        <button
-                          className="song-row"
-                          key={s.id}
-                          onClick={() => openSong(s.id)}
-                        >
-                          <span className="song-icon">♫</span>
-                          <span>
-                            <strong>{s.title}</strong>
-                            <small>
-                              {s.authors.filter(Boolean).join(", ") ||
-                                "No author entered"}{" "}
-                              {s.ccli_number && `· CCLI ${s.ccli_number}`}
-                            </small>
-                          </span>
-                          <span className="revision">
-                            REV {s.revision_number}
-                          </span>
-                          <span>↗</span>
-                        </button>
-                      ))}
-                    {!songs.length && (
-                      <Empty>
-                        <span className="empty-symbol">♫</span>
-                        <h3>Start with a song.</h3>
-                        <p>Import a lyric document or paste your own text.</p>
-                        <button onClick={() => setView("Import")}>
-                          Import your first song →
-                        </button>
-                      </Empty>
-                    )}
-                  </section>
-                  <section className="panel workflow">
-                    <div className="eyebrow">YOUR NEXT SERVICE</div>
-                    <h2>
-                      Words first.
-                      <br />
-                      Slides follow.
-                    </h2>
-                    <p>
-                      Bring in lyrics, make them yours, and prepare a
-                      presentation your team can trust.
-                    </p>
-                    <ol>
-                      <li>
-                        <span>01</span>Import and review
-                      </li>
-                      <li>
-                        <span>02</span>Edit and arrange
-                      </li>
-                      <li>
-                        <span>03</span>Preview and export
-                      </li>
-                    </ol>
-                    <small>TXT, PPTX, PDF and experimental PRO · 16:9</small>
-                  </section>
-                </div>
-                <div className="import-grid">
-                  <section className="panel">
-                    <div className="section-heading">
-                      <h3>Recent imports</h3>
-                      <button onClick={() => void run(refresh)}>
-                        Refresh ↻
-                      </button>
-                    </div>
-                    {history.imports.slice(0, 8).map((i) => (
-                      <div className="list-row" key={i.id}>
-                        <button onClick={() => openSong(i.song_id)}>
-                          {i.source}
-                        </button>
-                        <small>
-                          {i.duplicate
-                            ? "Duplicate reused"
-                            : date(i.created_at)}
-                        </small>
-                      </div>
-                    ))}
-                    {!history.imports.length && (
-                      <p className="muted">
-                        Your reviewed imports will appear here.
-                      </p>
-                    )}
-                  </section>
-                  <section className="panel">
-                    <h3>Recent exports</h3>
-                    {history.exports.slice(0, 8).map((e) => (
-                      <div className="list-row" key={e.id}>
-                        <a href={`/api/exports/${e.id}/download`} download>
-                          {e.format.toUpperCase()} ↓
-                        </a>
-                        <small>{date(e.created_at)}</small>
-                      </div>
-                    ))}
-                    {!history.exports.length && (
-                      <p className="muted">
-                        Exported presentations will appear here.
-                      </p>
-                    )}
-                  </section>
-                </div>
-              </>
-            )}
-            {view === "Import" && (
+          <fieldset className="workspace-content" disabled={busy || !ready}>
+            <div hidden={view !== "Import"}>
               <ImportView
                 run={run}
+                allowReplace={allowReplace}
+                setImportType={setImportType}
+                hideTip={layout.hide_reimport_tip}
+                setHideTip={(hide_reimport_tip) =>
+                  saveLayout({ ...layout, hide_reimport_tip })
+                }
                 onReuse={loadSong}
                 onArrange={async (songId, arrangement, expectedRevision) => {
                   await loadSong(songId, undefined, expectedRevision);
                   setDraftOrder(arrangement ?? []);
-                  if (!arrangement) {
-                    setMessage(
-                      "Some imported sections differ. Build an order from the saved sections below.",
-                    );
-                  }
+                  setStudio(true);
                   setView("Presentation");
+                  if (!arrangement)
+                    setMessage(
+                      "Some sections differ. Choose the saved sections to build the order.",
+                    );
                 }}
                 onSaved={async (s) => {
                   await loadSong(s.id);
                   setMessage(
-                    "Song saved. Review metadata, then generate slides.",
+                    "Song saved. Review the sections before arranging slides.",
                   );
                   await refresh();
                 }}
               />
+            </div>
+            {inSong && !song && (
+              <Empty>
+                <Icon name="pages" size={30} />
+                <h2>Select a song</h2>
+                <p>
+                  Choose a saved song from the library or import lyrics to
+                  begin.
+                </p>
+                <button className="primary" onClick={() => navigate("Import")}>
+                  Import lyrics
+                </button>
+              </Empty>
             )}
-            {view === "Song editor" &&
-              (song ? (
-                <section className="panel">
+            {view === "Song editor" && song && (
+              <>
+                <section className="panel editor-intro">
                   <div className="section-heading">
-                    <span className="pill">
-                      REVISION {song.revision_number}
-                    </span>
-                    <button onClick={() => setView("Presentation")}>
-                      Arrange slides →
-                    </button>
-                  </div>
-                  {dirty && (
-                    <p className="notice">
-                      Unsaved changes. Save this revision before generating
-                      slides.
-                    </p>
-                  )}
-                  <SongEditor
-                    song={song}
-                    setSong={(next) => {
-                      setSong(next);
-                      setDirty(true);
-                    }}
-                  />
-                  <div className="actions">
-                    <span className="muted small">
-                      Each save creates an immutable revision when content
-                      changes.
-                    </span>
+                    <div className="row">
+                      <span className="pill">
+                        Revision {song.revision_number}
+                      </span>
+                      <span className="muted small">
+                        {dirty
+                          ? "Unsaved changes. Save this revision before arranging slides."
+                          : "Saving changes creates a new revision."}
+                      </span>
+                    </div>
                     <button
                       className="primary"
-                      onClick={() =>
-                        void run(async () => {
-                          const s = await api<Song>(`/songs/${song.id}`, {
-                            method: "PUT",
-                            body: JSON.stringify({
-                              song,
-                              expected_revision: song.revision_id,
-                            }),
-                          });
-                          setSong(s);
-                          setDirty(false);
-                          setPresentation(null);
-                          setRevisions(await api(`/songs/${s.id}/revisions`));
-                          await refresh();
-                          setMessage(`Saved revision ${s.revision_number}.`);
-                        })
-                      }
+                      disabled={dirty}
+                      onClick={() => navigate("Presentation")}
                     >
-                      Save song revision
+                      Arrange slides →
                     </button>
                   </div>
                   <details>
@@ -434,7 +345,7 @@ export default function App() {
                               setPresentation(
                                 await api(`/presentations/${p.id}`),
                               );
-                              setView("Presentation");
+                              navigate("Presentation");
                             })
                           }
                         >
@@ -476,6 +387,7 @@ export default function App() {
                               const old = await api<Song>(
                                 `/songs/${song.id}?revision=${r.id}`,
                               );
+                              if (!allowReplace()) return;
                               setSong({
                                 ...old,
                                 revision_id: song.revision_id,
@@ -497,16 +409,55 @@ export default function App() {
                     ))}
                   </details>
                 </section>
-              ) : (
-                <Empty>
-                  Select a song from the dashboard or import lyrics to begin.
-                </Empty>
-              ))}
-            {view === "Presentation" &&
-              (song ? (
+                <SongEditor
+                  key={song.id}
+                  song={song}
+                  setSong={(next) => {
+                    setSong(next);
+                    setDirty(true);
+                  }}
+                  footer={
+                    <div className="actions">
+                      <span className="muted small">
+                        {dirty
+                          ? "Unsaved edits"
+                          : "Revision " + song.revision_number}
+                      </span>
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          void run(async () => {
+                            const s = await api<Song>(`/songs/${song.id}`, {
+                              method: "PUT",
+                              body: JSON.stringify({
+                                song,
+                                expected_revision: song.revision_id,
+                              }),
+                            });
+                            setSong(s);
+                            setDirty(false);
+                            setPresentation(null);
+                            setStudio(false);
+                            setDraftOrder(undefined);
+                            setRevisions(await api(`/songs/${s.id}/revisions`));
+                            await refresh();
+                            setMessage(`Saved revision ${s.revision_number}.`);
+                          })
+                        }
+                      >
+                        Save song revision
+                      </button>
+                    </div>
+                  }
+                />
+              </>
+            )}
+            {song && studio && (
+              <div hidden={view !== "Presentation"}>
                 <Generator
+                  onExport={refresh}
                   dirty={dirty}
-                  key={`${song.id}:${presentation?.id ?? "new"}`}
+                  key={`${song.id}:${song.revision_id}:${presentation?.id ?? "new"}`}
                   song={song}
                   settings={settings}
                   run={run}
@@ -521,21 +472,19 @@ export default function App() {
                     );
                   }}
                 />
-              ) : (
-                <Empty>Select a saved song to generate a presentation.</Empty>
-              ))}
+              </div>
+            )}
             {view === "Settings" && (
               <SettingsView
                 settings={settings}
-                setSettings={setSettings}
+                setSettings={(s) => {
+                  setSettings(s);
+                  setMessage("Settings saved.");
+                }}
                 run={run}
               />
             )}
           </fieldset>
-          <footer className="page-footer">
-            <span>Prepared with care. Stored on your computer.</span>
-            <span>RECHORDER / LOCAL FIRST</span>
-          </footer>
         </div>
       </main>
     </div>

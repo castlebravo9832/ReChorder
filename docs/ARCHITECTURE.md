@@ -49,3 +49,12 @@ The backup service uses SQLite's backup API to include committed WAL pages, then
 The CLI binds Uvicorn to `127.0.0.1`. Trusted Host checks and Origin checks protect browser mutations. Presentation exports write to an application staging directory. ChordPro downloads stream a saved song revision directly. Browser download actions let users choose a destination using browser settings. Local CLI users can name explicit input and staging paths; directories protected by an earlier installation remain excluded from exports.
 
 Uploads are restricted to supported formats and 20 MB, extracted text to two million characters, expanded DOCX to 100 MB, and PDFs to 500 pages. Macros and embedded code are never executed. The service is a local single-user application; do not expose it on a network or publish it behind a proxy.
+
+## Library organization
+
+The ribbon loads `GET /api/library-layout`. Folder names, assignments by
+song UUID and the re-import tip preference live in the library's settings file.
+`PUT /api/library-layout` checks the layout version under the application lock.
+A stale update returns 409 and the UI refreshes its copy. The normal settings
+endpoint preserves this separate section. Backups include it. Moving a card
+does not change song metadata, revision history or presentation content.

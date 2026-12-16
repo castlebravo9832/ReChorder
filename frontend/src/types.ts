@@ -237,3 +237,10 @@ export const defaultConfig: Config = {
     alignment: "center",
   },
 };
+
+export type LibraryLayout = {
+  version: number;
+  folders: string[];
+  assignments: Record<string, string>;
+  hide_reimport_tip: boolean;
+};

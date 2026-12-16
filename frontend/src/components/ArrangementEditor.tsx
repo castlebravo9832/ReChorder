@@ -142,7 +142,10 @@ export default function ArrangementEditor({
   return (
     <div className="arrangement-editor">
       <div className="arrangement-row">
-        <h3>Arrangement</h3>
+        <div className="panel-head">
+          <h2>Arrangement</h2>
+          <span>Drag or click</span>
+        </div>
         <ol
           ref={list}
           aria-label="Arrangement"
@@ -324,7 +327,7 @@ export default function ArrangementEditor({
         </ol>
       </div>
       <div className="arrangement-row">
-        <h3>Song sections</h3>
+        <h3>Add section to arrangement</h3>
         <div
           className="section-palette"
           role="group"
@@ -343,7 +346,7 @@ export default function ArrangementEditor({
               onDragEnd={clearDrag}
               onClick={() => move({ sectionId: section.id }, order.length)}
             >
-              {labels.get(section.id)}
+              + {labels.get(section.id)}
             </button>
           ))}
         </div>

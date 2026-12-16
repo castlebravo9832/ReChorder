@@ -61,7 +61,7 @@ If a chart marks multiple numbered endings and each has a distinct, resolved
 next section. An info icon on the affected visit shows the selected chart or
 custom ending on hover or keyboard focus. Click or tap the visit to change
 **Last line before …**. The override applies to every occurrence of the same
-section transition. Clear the field to restore the chart ending. **Save arrangement** records the order,
+section transition. Clear the field to restore the chart ending. **Save Lyric Slides** records the order,
 ending choices and formatting. Export reads the saved slides.
 
 ### Similar imports
@@ -84,7 +84,7 @@ PDF page labels at the page edge are excluded when they match the physical page 
 
 ## Review workflow
 
-Open **Extraction decisions** during import or song editing. It opens automatically for uncertain decisions. Filter to uncertain decisions, changed lyrics, excluded metadata, or all source lines. Rows show original/proposed text (labelled reconstructed rows for layout PDFs), page/paragraph, category, reasons, and changes. Change categories to restore excluded content, correct wording, accept suggestions, and mark decisions reviewed. SongSelect rules support the same correction controls as generic rules; they are not treated as model output. Parser identity and warnings survive review.
+Open **Extraction decisions** during import or song editing. The collapsed header shows how many lines need review. Filter to uncertain decisions, changed lyrics, excluded metadata, or all source lines. Rows show original/proposed text (labelled reconstructed rows for layout PDFs), page/paragraph, category, reasons, and changes. Change categories to restore excluded content, correct wording, accept suggestions, and mark decisions reviewed. SongSelect rules support the same correction controls as generic rules; they are not treated as model output. Parser identity and warnings survive review.
 
 Choose **Preview processing changes**, inspect the diff, then **Apply candidate to editor**. Applying updates the unsaved editor. The regular Save button commits a revision. Split/join lyric lines in the section textareas. Musical-passage controls edit chord grids, directions, annotations, placement, and content type without JSON.
 
@@ -100,7 +100,7 @@ and capitalization for new arrangements. Presentation controls override these
 per deck. Within a section the editor shows consecutive lyric lines. Empty rows
 and lines emptied by display cleanup consume no slide slots. Source stanza
 indices remain available in structured song data. New pilot arrangements ignore
-stanza gaps. Manual slide breaks still refer to original zero-based line indices,
+stanza gaps. Manual breaks retained in older arrangements or supplied by the API refer to zero-based line indices,
 including when adjacent text disappears during display cleanup.
 
 The generator uses Pillow to measure glyph advances from known local font

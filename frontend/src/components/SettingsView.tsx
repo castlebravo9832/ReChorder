@@ -1,3 +1,4 @@
+import { FileIcon } from "./Icons";
 import { useState } from "react";
 import Typography from "./Typography";
 import { api } from "../api";
@@ -14,10 +15,14 @@ export default function SettingsView({
 }) {
   const [draft, setDraft] = useState(settings);
   return (
-    <div className="import-grid">
+    <div className="preferences">
       <section className="panel">
-        <h2>Local preferences</h2>
-        <div className="form-grid">
+        <h1>Local preferences</h1>
+        <p className="muted">
+          Choose the default export format and typography for new arrangements.
+        </p>
+        <div className="export-format">
+          <FileIcon file={draft.default_format} size={26} />
           <Field label="Default export">
             <select
               value={draft.default_format}
@@ -25,8 +30,8 @@ export default function SettingsView({
                 setDraft({ ...draft, default_format: e.target.value })
               }
             >
-              <option>txt</option>
-              <option>pptx</option>
+              <option value="txt">TXT · lyric text</option>
+              <option value="pptx">PPTX · editable text</option>
               <option value="pdf">PDF · fixed slides</option>
               <option value="pro">PRO · experimental</option>
             </select>
@@ -55,12 +60,13 @@ export default function SettingsView({
       </section>
       <div>
         <section className="panel">
-          <h3>Your library is stored here.</h3>
+          <h3>Library backup</h3>
           <p className="muted">
             Back up songs, immutable revisions, original documents, settings,
             presentation models, and staged exports.
           </p>
           <a className="download" href="/api/backup" download>
+            <FileIcon file="zip" />
             Download application backup ↓
           </a>
           <p className="small muted">
