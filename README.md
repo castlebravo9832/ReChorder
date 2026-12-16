@@ -1,5 +1,14 @@
 # ReChorder
 
+this is some videcoded slope readme i will go and fix it later.
+
+tl;dr for human readers:
+Offline, accountless, free app. Generates worship slides for songs.
+
+Accepted imports: Chord sheets (including CCLI SongSelect), lyric sheets (doc or pdf), text files. 
+
+Implemented exports: PDF, PPTX, ProPresenter (.pro), text files. Compatible with WorshipTools Presenter.
+
 ReChorder is an offline workspace for importing worship lyrics, reviewing song
 sections and arranging slides. Export TXT, PPTX, PDF or experimental native
 ProPresenter files. The app runs on your computer using Python, FastAPI, SQLite
