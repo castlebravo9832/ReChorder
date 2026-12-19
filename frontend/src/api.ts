@@ -7,10 +7,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(
+export async function request(
   path: string,
   options: RequestInit = {},
-): Promise<T> {
+): Promise<Response> {
   const response = await fetch("/api" + path, {
     ...options,
     headers:
@@ -33,6 +33,14 @@ export async function api<T>(
       response.status,
     );
   }
+  return response;
+}
+
+export async function api<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await request(path, options);
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }

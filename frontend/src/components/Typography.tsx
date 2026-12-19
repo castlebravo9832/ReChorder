@@ -178,8 +178,9 @@ export default function Typography({
       )}
       {fonts[theme.font] === false && (
         <p className="muted small">
-          Local font metrics unavailable. Line widths are estimated. Check that{" "}
-          {theme.font} is installed on the presentation computer.
+          The exact font is unavailable for layout. Line breaks and PDF text may
+          differ. Check that {theme.font} is installed on the presentation
+          computer.
         </p>
       )}
     </>

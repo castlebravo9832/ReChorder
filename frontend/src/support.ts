@@ -2,4 +2,4 @@
 // link and an address you are comfortable sharing with every tester.
 // Leave either string empty to hide that link. Rebuild after editing.
 export const feedbackFormUrl: string = "https://forms.gle/T1wsTFPu9mMbBwzG6";
-export const contactEmail: string = "elliottian123@gmail.com";
+export const contactEmail: string = "rechorderhelp@gmail.com";

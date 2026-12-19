@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, copy_metadata
@@ -33,5 +34,6 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, [], exclude_binaries=True, name="ReChorder", console=True,
     strip=False, upx=False,
+    codesign_identity=os.environ.get('RECHORDER_CODESIGN_IDENTITY') or None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="ReChorder")

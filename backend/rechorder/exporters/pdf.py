@@ -10,7 +10,7 @@ from reportlab.pdfbase.ttfonts import TTFError, TTFont
 from reportlab.pdfgen.canvas import Canvas
 
 from rechorder.core.models import Presentation, Slide, Theme
-from rechorder.core.slide_fonts import installed_font
+from rechorder.core.slide_fonts import layout_font
 from rechorder.exporters.base import Capabilities, Exporter, section_name
 
 WIDTH, HEIGHT = 960, 540
@@ -18,7 +18,7 @@ WIDTH, HEIGHT = 960, 540
 
 @lru_cache(maxsize=32)
 def _pdf_font(family: str) -> str:
-    font = installed_font(family)
+    font = layout_font(family)
     if font is not None:
         name = "ReChorder-" + family.replace(" ", "")
         try:

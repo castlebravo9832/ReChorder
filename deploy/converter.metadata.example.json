@@ -1,0 +1,34 @@
+{
+  "main_module": "converter.mjs",
+  "compatibility_date": "2026-01-01",
+  "bindings": [
+    {
+      "type": "vpc_service",
+      "name": "ORIGIN",
+      "service_id": "REPLACE_WITH_VPC_SERVICE_ID"
+    },
+    {
+      "type": "plain_text",
+      "name": "PUBLIC_ORIGIN",
+      "text": "https://convert.rechorder.workers.dev"
+    },
+    {
+      "type": "ratelimit",
+      "name": "CONVERSIONS",
+      "namespace_id": "91830",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "type": "ratelimit",
+      "name": "READS",
+      "namespace_id": "91831",
+      "simple": {
+        "limit": 240,
+        "period": 60
+      }
+    }
+  ]
+}

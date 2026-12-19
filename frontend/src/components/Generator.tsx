@@ -1,6 +1,6 @@
 import { FileIcon } from "./Icons";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, post } from "../api";
+import { api, ApiError, post, request as fetchResponse } from "../api";
 import Typography from "./Typography";
 import ArrangementEditor from "./ArrangementEditor";
 import { Field, Empty, type Run } from "./shared";
@@ -12,24 +12,29 @@ import {
   type Presentation,
 } from "../types";
 export default function Generator({
-  onExport,
   dirty,
   song,
   settings,
   run,
   presentation,
-  setPresentation,
   draftOrder,
+  ...storage
 }: {
-  onExport: () => Promise<void>;
   dirty: boolean;
   song: Song;
   settings: Settings;
   run: Run;
   presentation: Presentation | null;
-  setPresentation: (p: Presentation) => Promise<void>;
   draftOrder?: string[];
-}) {
+} & (
+  | { web: true }
+  | {
+      web?: false;
+      onExport: () => Promise<void>;
+      setPresentation: (p: Presentation) => Promise<void>;
+    }
+)) {
+  const web = storage.web;
   const [config, setConfig] = useState<Config>(
     presentation?.config ?? {
       ...settings.generation,
@@ -63,7 +68,16 @@ export default function Generator({
   const request = JSON.stringify({
     config,
     arrangement: order,
-    expected_revision: song.revision_id,
+    ...(web
+      ? {
+          song: {
+            ...song,
+            processing: undefined,
+            original_text: undefined,
+            provenance: undefined,
+          },
+        }
+      : { expected_revision: song.revision_id }),
   });
   const savedRequest =
     presentation &&
@@ -95,36 +109,39 @@ export default function Generator({
   useEffect(() => {
     if (dirty || matchesSaved) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const result = await api<Presentation>(
-          `/songs/${song.id}/presentation-preview`,
-          {
-            method: "POST",
-            body: request,
-            signal: controller.signal,
-          },
-        );
-        if (!controller.signal.aborted) setPreview({ request, result });
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setPreview({
-            request,
-            error:
-              error instanceof ApiError && error.status === 405
-                ? "This local server cannot generate slide previews. Restart ReChorder, then reload this page."
-                : error instanceof Error
-                  ? error.message
-                  : String(error),
-          });
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const result = await api<Presentation>(
+            web ? "/preview" : `/songs/${song.id}/presentation-preview`,
+            {
+              method: "POST",
+              body: request,
+              signal: controller.signal,
+            },
+          );
+          if (!controller.signal.aborted) setPreview({ request, result });
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            setPreview({
+              request,
+              error:
+                !web && error instanceof ApiError && error.status === 405
+                  ? "This local server cannot generate slide previews. Restart ReChorder, then reload this page."
+                  : error instanceof Error
+                    ? error.message
+                    : String(error),
+            });
+          }
         }
-      }
-    }, 80);
+      },
+      web ? 250 : 80,
+    );
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [dirty, matchesSaved, request, song.id]);
+  }, [dirty, matchesSaved, request, song.id, web]);
   const change = (key: keyof Config, value: unknown) => {
     setConfig({ ...config, [key]: value });
   };
@@ -180,27 +197,31 @@ export default function Generator({
               </label>
             ))}
           </div>
-          <button
-            className="primary full"
-            disabled={dirty || (!matchesSaved && !draft?.result)}
-            onClick={() =>
-              void run(async () => {
-                const result = await api<Presentation>(
-                  `/songs/${song.id}/generate`,
-                  { method: "POST", body: request },
-                );
-                await setPresentation(result);
-                setSelected(0);
-              })
-            }
-          >
-            Save Lyric Slides
-          </button>
-          <p className="muted small">
-            {matchesSaved
-              ? "Slides saved. Export below."
-              : "Save a new arrangement to enable export."}
-          </p>
+          {!storage.web && (
+            <>
+              <button
+                className="primary full"
+                disabled={dirty || (!matchesSaved && !draft?.result)}
+                onClick={() =>
+                  void run(async () => {
+                    const result = await api<Presentation>(
+                      `/songs/${song.id}/generate`,
+                      { method: "POST", body: request },
+                    );
+                    await storage.setPresentation(result);
+                    setSelected(0);
+                  })
+                }
+              >
+                Save Lyric Slides
+              </button>
+              <p className="muted small">
+                {matchesSaved
+                  ? "Slides saved. Export below."
+                  : "Save a new arrangement to enable export."}
+              </p>
+            </>
+          )}
         </section>
 
         <section className="panel export-panel">
@@ -264,29 +285,44 @@ export default function Generator({
           )}
 
           <button
-            disabled={!presentation || !matchesSaved}
+            disabled={web ? !shown || dirty : !presentation || !matchesSaved}
             className="primary full"
             onClick={() =>
               void run(async () => {
-                if (!presentation || !matchesSaved) return;
-                const file = await api<{
-                  download_url: string;
-                  filename: string;
-                }>(
-                  `/presentations/${presentation.id}/export`,
-                  post({
-                    format,
-                    delimiter: delimiter.replaceAll("\\n", "\n"),
-                    include_section_labels: txtLabels,
-                  }),
-                );
+                const options = {
+                  format,
+                  delimiter: delimiter.replaceAll("\\n", "\n"),
+                  include_section_labels: txtLabels,
+                };
                 const link = document.createElement("a");
-                link.href = file.download_url;
-                link.download = file.filename;
+                if (storage.web) {
+                  if (!shown || dirty) return;
+                  const response = await fetchResponse(
+                    "/export",
+                    post({ ...JSON.parse(request), ...options }),
+                  );
+                  const url = URL.createObjectURL(await response.blob());
+                  link.href = url;
+                  link.download =
+                    (song.title
+                      .replace(/[^\p{L}\p{N} _-]/gu, "_")
+                      .slice(0, 80) || "slides") +
+                    "." +
+                    format;
+                  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                } else {
+                  if (!presentation || !matchesSaved) return;
+                  const file = await api<{
+                    download_url: string;
+                    filename: string;
+                  }>(`/presentations/${presentation.id}/export`, post(options));
+                  link.href = file.download_url;
+                  link.download = file.filename;
+                }
                 document.body.appendChild(link);
                 link.click();
                 link.remove();
-                await onExport();
+                if (!storage.web) await storage.onExport();
               })
             }
           >

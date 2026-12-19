@@ -106,7 +106,7 @@ export default function ProcessingReview({
       <p className="muted small">
         Original text stays intact. Review classification and cleanup here;
         split or join lyric lines in the section editor below. Reprocessing
-        proposes changes and never saves over your revisions.
+        shows a comparison before you apply any changes.
       </p>
       <fieldset disabled={busy} className="workspace-content">
         {report && (
@@ -180,8 +180,8 @@ export default function ProcessingReview({
             )}
             {structuredResult && report.engine !== "chordpro" && (
               <p className="small muted">
-                Edit the lyrics and section labels from this saved extraction in
-                the section editor below.
+                Edit the lyrics and section labels from this extraction in the
+                section editor below.
               </p>
             )}
             {report.warnings.map((warning, i) => (

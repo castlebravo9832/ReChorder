@@ -1,5 +1,7 @@
 # ReChorder
 
+visit: https://convert.rechorder.workers.dev/ for a free, preliminary demo
+
 this is some videcoded slope readme i will go and fix it later.
 
 tl;dr for human readers:
@@ -18,8 +20,12 @@ SongSelect charts and general PDFs follow separate deterministic extraction
 paths. Both keep the original source available for review. See
 [offline extraction](docs/EXTRACTION_MODES.md) for limits and supported formats.
 
-For a standalone tester build, see [Packaging and distribution](docs/PACKAGING.md).
-PyInstaller bundles Python and the built UI; testers need neither Python nor Node.
+## Web converter
+
+[Open the hosted converter](https://convert.rechorder.workers.dev/). It sends
+submitted material to a server and keeps your draft in the current browser tab.
+Download slides before refreshing. Use the desktop app for offline work and a saved library.
+Keep the desktop server private.
 
 ## Quick start
 
@@ -122,6 +128,14 @@ ReChorder serve
 
 CLI errors return a nonzero exit code. Output is JSON for inspectable commands. CLI and UI use the same application services.
 
+## Windows desktop privacy policy
+
+The [standalone page](frontend/public/privacy/index.html) opens offline from
+Settings. Vite copies it to the desktop build. Use the
+[public desktop policy](https://rechorder-pwf.pages.dev/privacy/desktop/) in Partner Center.
+The [web converter](https://convert.rechorder.workers.dev/) has its own
+[web policy](https://rechorder-pwf.pages.dev/privacy/web/).
+
 ## Feedback & Support
 
 Set `feedbackFormUrl` to the Google Form responder URL and `contactEmail` to
@@ -144,4 +158,4 @@ Regression tests and their fixtures live in `../ReChorder-tests/`; research scri
 datasets and models live in `../ReChorder-lab/`. Neither directory is packaged as
 part of the application.
 
-See [Architecture and data model](docs/ARCHITECTURE.md), [Development/testing](docs/DEVELOPMENT.md), [Validation results](docs/VALIDATION.md), [Format matrix and troubleshooting](docs/TROUBLESHOOTING.md), [SongSelect and web sources](docs/SOURCES.md), and [Implementation plan](docs/IMPLEMENTATION_PLAN.md).
+See [Format support and troubleshooting](docs/TROUBLESHOOTING.md) and [SongSelect and web sources](docs/SOURCES.md).

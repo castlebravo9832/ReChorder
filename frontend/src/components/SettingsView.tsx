@@ -17,7 +17,17 @@ export default function SettingsView({
   return (
     <div className="preferences">
       <section className="panel">
-        <h1>Local preferences</h1>
+        <div className="panel-head">
+          <h1>Local preferences</h1>
+          <a
+            className="download"
+            href="/privacy/index.html"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Privacy policy ↗
+          </a>
+        </div>
         <p className="muted">
           Choose the default export format and typography for new arrangements.
         </p>

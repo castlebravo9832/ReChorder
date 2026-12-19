@@ -1,0 +1,38 @@
+[Unit]
+Description=ReChorder private web converter
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+Environment=RECHORDER_LIBERATION_FALLBACK=1
+WorkingDirectory=/opt/rechorder/current
+ExecStart=/opt/rechorder/current/.venv/bin/python -B -m uvicorn rechorder.api.web:create_app --factory --host 127.0.0.1 --port 8080 --workers 1 --limit-concurrency 12 --no-proxy-headers --no-access-log
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=25
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=2G
+CPUQuota=90%
+Nice=5
+TasksMax=32
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
+

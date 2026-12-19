@@ -1,13 +1,54 @@
 """Run with the dedicated build environment's Python, on the target OS."""
 
+import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def archive_macos(bundle: Path) -> None:
+    # PyInstaller signs the Mach-O before COLLECT adds Info.plist and the
+    # framework symlinks. Seal the completed bundle so its resources are covered.
+    identity = os.environ.get("RECHORDER_CODESIGN_IDENTITY")
+    options = ["--options=runtime", "--timestamp"] if identity else []
+    framework = Path("_internal/Python.framework")
+    subprocess.run(
+        ["/usr/bin/codesign", "--force", "--sign", identity or "-", *options, bundle / framework],
+        check=True,
+    )
+
+    mode = "developer-id" if identity else "adhoc"
+    archive = bundle.parent / f"ReChorder-macOS-{platform.machine()}-{mode}.zip"
+    with tempfile.TemporaryDirectory(dir=bundle.parent) as temp:
+        staging = Path(temp)
+        zipped = staging / archive.name
+        subprocess.run(
+            ["/usr/bin/ditto", "-c", "-k", "--keepParent", bundle, zipped], check=True
+        )
+        extracted = staging / "unpacked"
+        subprocess.run(["/usr/bin/ditto", "-x", "-k", zipped, extracted], check=True)
+        restored = extracted / bundle.name
+        for link in bundle.rglob("*"):
+            if link.is_symlink():
+                copy = restored / link.relative_to(bundle)
+                if not copy.exists() or not copy.is_symlink() or copy.readlink() != link.readlink():
+                    raise RuntimeError(f"ZIP did not preserve {link}")
+        targets = [restored / "ReChorder", restored / framework]
+        for suffix in ("*.so", "*.dylib"):
+            targets.extend(p for p in restored.rglob(suffix) if not p.is_symlink())
+        subprocess.run(["/usr/bin/codesign", "--verify", "--strict", *targets], check=True)
+        zipped.replace(archive)
+    with archive.open("rb") as source:
+        checksum = hashlib.file_digest(source, "sha256").hexdigest()
+    print(f"Verified macOS ZIP {archive}\nSHA-256 {checksum}")
+    print("No notarization performed." if identity else "Ad-hoc build for local testing only.")
 
 
 def main() -> None:
@@ -75,6 +116,8 @@ def main() -> None:
         ),
         encoding="utf-8",
     )
+    if sys.platform == "darwin":
+        archive_macos(bundle)
     print(f"Built {bundle}. Test before distributing; keep the whole folder together.")
 
 

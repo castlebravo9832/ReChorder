@@ -62,12 +62,29 @@ def installed_font(family: str) -> ImageFont.FreeTypeFont | None:
     return None
 
 
+@lru_cache(maxsize=32)
+def layout_font(family: str) -> ImageFont.FreeTypeFont | None:
+    """Use the same fallback for layout and PDF, preserving editable font names."""
+    exact = installed_font(family)
+    if exact is not None or os.environ.get("RECHORDER_LIBERATION_FALLBACK") != "1":
+        return exact
+    variant = {"Arial": "Sans", "Courier New": "Mono", "Times New Roman": "Serif"}.get(family)
+    if variant:
+        path = Path(f"/usr/share/fonts/liberation-{variant.lower()}/Liberation{variant}-Regular.ttf")
+        if path.is_file():
+            try:
+                return ImageFont.truetype(str(path), 1000, layout_engine=ImageFont.Layout.BASIC)
+            except OSError:
+                pass
+    return None
+
+
 @lru_cache(maxsize=8192)
 def advance(family: str, char: str) -> int:
     # Cache glyph advances, never entire lines of lyrics.
     if unicodedata.combining(char):
         return 0
-    font = installed_font(family)
+    font = layout_font(family)
     if font:
         return round(font.getlength(char))
     if family == "Courier New":

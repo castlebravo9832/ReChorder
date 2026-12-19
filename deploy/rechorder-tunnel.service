@@ -1,0 +1,20 @@
+[Unit]
+Description=ReChorder Cloudflare connector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=token:/etc/rechorder-tunnel/token
+ExecStart=/usr/local/bin/rechorder-cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20281 run --token-file ${CREDENTIALS_DIRECTORY}/token
+Restart=always
+RestartSec=6
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+CapabilityBoundingSet=
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
