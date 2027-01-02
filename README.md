@@ -2,7 +2,7 @@
 
 NOTICE: Visit the pre-release web-app at https://convert.rechorder.workers.dev/. 
 
-**From chord sheets to worship slides in seconds. It accepts chord sheets, lyric sheets, and text files as imports. Compatible with ProPresenter and WorshipTools Presenter.**
+**Creates worship slides from chord and lyric sheets in seconds. It accepts chord sheets, lyric sheets, and text files as imports. Compatible with ProPresenter and WorshipTools Presenter.**
 
 ReChorder is a free, open-source desktop and web application that converts worship documents into editable lyrics, song arrangements, and presentation-ready slides.
 
